@@ -2,7 +2,7 @@
    Algorithme astronomique classique (PrayTimes.org, licence LGPL) : position du soleil, angle de l'aube
    (Fajr) et de la nuit (Isha), Asr = ombre ×1 (école chafiite / malikite, comme l'API par défaut).
    Sert de secours quand l'API ne répond pas : l'appli n'affiche JAMAIS d'horaires inventés. */
-const PT=(()=>{
+export const PT=(()=>{
  const d2r=Math.PI/180,r2d=180/Math.PI;
  const sin=x=>Math.sin(x*d2r),cos=x=>Math.cos(x*d2r),tan=x=>Math.tan(x*d2r);
  const asin=x=>Math.asin(x)*r2d,acos=x=>Math.acos(x)*r2d,atan2=(y,x)=>Math.atan2(y,x)*r2d,acot=x=>Math.atan(1/x)*r2d;
@@ -14,11 +14,13 @@ const PT=(()=>{
   const RA=fix(atan2(cos(e)*sin(L),cos(L))/15,24);
   return{decl:asin(sin(e)*sin(L)),eqt:q/15-RA};
  }
+ // décalage horaire d'un fuseau (heures), pour les mosquées d'outre-mer
+ function decalage(tz,t){const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}).formatToParts(t).map(x=>[x.type,+x.value]));return(Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-t)/36e5}
  // date : objet Date (jour local) ; o : {fajr, isha} angles en degrés ; renvoie {fajr,sunrise,dhuhr,asr,maghrib,isha} en "HH:MM"
  function times(date,lat,lng,o){
   const y=date.getFullYear(),m=date.getMonth()+1,d=date.getDate();
   const jd=julian(y,m,d)-lng/(15*24);
-  const tz=-new Date(y,m-1,d,12).getTimezoneOffset()/60; // heure d'été / d'hiver du jour demandé
+  const tz=o.tz?decalage(o.tz,Date.UTC(y,m-1,d,12)):-new Date(y,m-1,d,12).getTimezoneOffset()/60; // heure d'été / d'hiver du jour demandé
   const mid=t=>fix(12-sun(jd+t).eqt,24);
   const ang=(a,t,ccw)=>{const s=sun(jd+t),n=mid(t),x=(-sin(a)-sin(s.decl)*sin(lat))/(cos(s.decl)*cos(lat));const h=acos(Math.max(-1,Math.min(1,x)))/15;return n+(ccw?-h:h)};
   const asr=(f,t)=>{const s=sun(jd+t);return ang(-acot(f+tan(Math.abs(lat-s.decl))),t)};
@@ -37,4 +39,3 @@ const PT=(()=>{
  };
  return{times,METHODS};
 })();
-if(typeof module!=='undefined')module.exports=PT;

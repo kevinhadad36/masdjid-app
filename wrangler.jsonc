@@ -1,0 +1,10 @@
+{
+ // Serveur gratuit Cloudflare (Workers + D1). Rien n'est déployé tant que la commande « wrangler deploy » n'est pas lancée.
+ "name": "masdjid-covoiturage",
+ "build": { "command": "node outils/preparer-serveur.mjs", "watch_dir": "serveur" },
+ "main": "serveur/worker.js",
+ "compatibility_date": "2026-08-20",
+ "assets": { "directory": "./.public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+ "d1_databases": [{ "binding": "DB", "database_name": "masdjid", "database_id": "A-REMPLIR-APRES-CREATION", "migrations_dir": "serveur/migrations" }],
+ "triggers": { "crons": ["17 2 * * *"] }
+}

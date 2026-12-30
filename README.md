@@ -1,43 +1,42 @@
-# Masdjid — prototype
+# Masdjid : le covoiturage vers la mosquée
 
-Prototype de l'application Masdjid : covoiturage vers la mosquée, horaires de prière par mosquée, rappels vidéo, cours, famille.
-**Maquette** : aucune base de données, aucun serveur, aucune donnée envoyée. Tout est stocké dans le navigateur (`localStorage`).
+Une appli simple : **j'ai une voiture** ou **je cherche une place**, pour la Jumu'a, l'Aïd, les cours, les conférences et les autres prières. But : moins de voitures autour des mosquées.
 
-## Lancer en local
-```
-python -m http.server 8123
-```
-puis ouvrir http://127.0.0.1:8123 (idéalement en affichage mobile).
+La version précédente (rappels vidéo, famille, stories, série de prières) est gardée dans la branche `archive/version-complete-2026-11`.
+
+## Ce que fait l'appli
+- **Carte** : carré vert = a une voiture (avec ses places), rond ambre = cherche une place, repère noir = mosquée. Parcours : tirets orange = la voiture va chercher, trait vert = ils roulent ensemble. Voiture en direct entre le départ et l'arrivée.
+- **Rendez-vous** : demande, accord, heure et lieu, messages prédéfinis (aucun texte libre), code à 4 chiffres à la montée, retour.
+- **Identité** : nom, prénom, téléphone, date de naissance (18 ans minimum), voiture et plaque. Frères avec frères, sœurs avec sœurs (contrôlé par le serveur).
+- **Vie privée** : avant l'accord, on ne voit que le prénom, l'initiale et le quartier. L'adresse exacte du conducteur et les téléphones ne sont jamais montrés.
+- **Registre** : qui, avec qui, quelle voiture, où, à quelle heure. On ne peut ni le modifier ni l'effacer avant 12 mois. Consultable dans `gestion.html` avec la clé de gestion ; chaque consultation est notée.
+- **Impact** : voitures en moins, km et CO₂ évités (0,214 kg/km, ADEME, impactco2.fr). Estimation.
+
+## Deux modes, le même code (`coeur.js`)
+| | Démo (GitHub Pages) | Serveur (Cloudflare Workers + D1) |
+|---|---|---|
+| Données | dans le navigateur, personnes fictives | vraie base partagée |
+| Entre deux téléphones | non | oui |
+| État | en ligne | **testé en local, pas encore déployé** |
 
 ## Fichiers
-| Fichier | Rôle |
-|---|---|
-| `index.html` | Application (écrans, navigation, carte, prières, stories, covoiturage, famille) |
-| `style.css` | Tout le design (couleurs, cartes, barre du bas, flux vidéo, mode sombre). Refonte du 15/11/2026 : mise en forme uniquement |
-| `features2.js` | Ajouts du 15/11/2026 : profil (emoji + position), trajets validés, demande d'ajout de mosquée, page mosquée (QR), bandeau et notification avant la prière |
-| `sw.js` | Service worker minimal, seulement pour afficher la notification avant la prière (pas de cache) |
-| `features.js` | Ajouts : couleurs par section, série de prières, rappels vidéo, compte, covoiturage frères/sœurs, cours |
-| `i18n.js` / `extra-i18n.js` | Textes (6 langues) / textes des ajouts (fr + en, les autres retombent sur le français) |
-| `mosques.js` | Mosquées de Toulouse et horaires (sources indiquées) |
+`app.js` écrans · `carte.js` carte et itinéraires · `mosquees.js` horaires et dates · `prayertimes.js` calcul des prières · `api.js` choix serveur ou démo · `demo.js` personnes fictives · `coeur.js` règles · `serveur/` serveur et base · `gestion.html` registre · `donnees/` 1 083 mosquées · `outils/` scripts · `tests/`
 
-## Fonctions
-- **Série de prières** : icône « mains levées » (à faire redessiner). Un jour compte dès `STREAK_MIN` prière(s) cochée(s) (1 par défaut, règle provisoire, `features.js`). Déclaratif.
-- **Rappels** : flux vertical à swiper (courts / plus longs / lives). Vidéos **fictives** (aucun média réel). J'aime + réactions prédéfinies uniquement, partage (Web Share, sinon WhatsApp).
-- **Couleurs par section** : carte vert, prières turquoise, rappels violet, stories orange, RDV bleu, série or, live rouge.
-- **Comptes** : e-mail OU téléphone (un suffit). Maquette locale, rien n'est vérifié.
-- **Covoiturage séparé** : les sœurs ne voient et ne proposent des trajets qu'avec des sœurs, les frères qu'avec des frères. Messages **prédéfinis** uniquement, dont « Rendez-vous [lieu] pour aller à la mosquée ». Aucune saisie libre.
-- **Cours** : horaires des cours par mosquée et covoiturage pour s'y rendre. Cours de **démonstration** sur la « mosquée démo » seulement : aucun horaire inventé pour une vraie mosquée. Une mosquée vérifiée (mode mosquée) peut ajouter ses cours.
-- **Profil (Compte)** : prénom/pseudo, emoji **sans visage** (objets, nature, symboles) affiché sur la carte à la place du point bleu (comme Snap/Waze), partage de position (désactivé par défaut), mosquée choisie pour les horaires.
-- **Covoiturage** : « Je propose / Je cherche » → formulaire (mosquée, prière ou cours, jour, heure, places, point de départ) → récapitulatif → **Valider le trajet**. Les trajets validés s'affichent dans « Trajets » en deux listes (ils proposent / ils cherchent), filtrables par mosquée, avec « Demander une place / Proposer de l'emmener » et « Voir sur la carte » (emoji de la personne). Trajets « DÉMO » fictifs pour remplir le tableau.
-- **Ajouter ma mosquée** (Plus + bas de la carte) : formulaire de demande (mosquée, adresse, contact, rôle, confirmation). Maquette : la demande reste sur le téléphone.
-- **QR code** : ouvre la **page de la mosquée** (`#mosquee=<id>`) : faire un don (lien saisi par la mosquée en mode mosquée), covoiturage de cette mosquée, horaires, itinéraire.
-- **Avant la prière** : bandeau jaune en haut des rappels vidéo 15 min avant l'adhan (horaires de la mosquée choisie dans le Compte) + notification « Mets ton téléphone en mode avion » (à activer dans le Compte). Boutons de test dans le Compte.
-- Retiré pour l'instant : « poser une question à un frère » (bouton et étape 4 de « Découvrir »).
+## Tester
+```
+python -m http.server 8123              # puis http://127.0.0.1:8123/?demo
+node tests/scenario.mjs                 # toutes les règles, en mémoire
+wrangler d1 migrations apply masdjid --local && wrangler dev --local --port 8795   # CLE_GESTION=test dans .dev.vars
+node tests/scenario.mjs http://localhost:8795
+```
 
-## Limites à lever avant une vraie mise en ligne
-1. **Genre déclaratif** : rien n'empêche de déclarer l'autre genre. Le contrôle doit se faire côté serveur, avec une vérification adaptée.
-2. **Vraies vidéos** : uniquement des vidéos fournies par les mosquées avec autorisation écrite, ou un lecteur officiel intégré. Pas de copie de TikTok/YouTube sans accord.
-3. **Lives** : à prévoir plus tard (streaming, coût, modération).
-4. **Comptes et géolocalisation** : données personnelles (RGPD, mineurs), à cadrer avant la vraie base de données.
-5. **Partage réel de la position, des trajets et des demandes de mosquée** : il faut un serveur (aujourd'hui tout reste sur le téléphone). Notification appli fermée : vraie appli (Android/iOS) ou serveur d'envoi.
-6. **Textes** : traductions à faire relire par des locuteurs natifs ; rappels et hadiths à faire valider par un savant.
+## Mettre le serveur en ligne (demande l'accord de Kevin)
+1. `wrangler login` 2. `wrangler d1 create masdjid`, puis mettre l'identifiant dans `wrangler.jsonc` 3. `wrangler d1 migrations apply masdjid --remote` 4. `wrangler secret put CLE_GESTION` (longue et secrète) 5. `wrangler deploy`
+
+## À régler avant d'ouvrir au public
+1. **Identité déclarée** : ni le téléphone ni l'identité ne sont vérifiés automatiquement (un SMS de vérification est payant). Le responsable peut marquer un compte « vérifié » à la main.
+2. **RGPD** : la fréquentation d'une mosquée révèle la religion, donnée sensible. Il faut un responsable désigné, une page d'information, un consentement clair, et l'avis d'un spécialiste. Durée de 12 mois : proposition à confirmer.
+3. **Mot de passe oublié** : pas encore possible (il faut un envoi d'e-mail).
+4. **Notifications** : la pastille apparaît quand l'appli est ouverte ; pas encore de notification appli fermée. La position en direct demande de garder l'écran allumé.
+5. **Horaires** : 12 mosquées de Haute-Garonne (relevé Mawaqit du 11/11/2026) et le Mirail (règle de son site, 30/12/2026). Les autres sont calculés et marqués « à confirmer ». Dates de l'Aïd : prévision Umm al-Qura.
+6. **Services gratuits partagés** : carte OpenStreetMap, itinéraires et adresses IGN, OSRM en secours. À revoir si beaucoup d'utilisateurs.
