@@ -186,7 +186,7 @@ function confirmer(t,m,ok,f){const x=feuille(t,`<p>${m}</p><p class="erreur" rol
 let suivi,eveil,dernier=0;
 let derniere=null; // dernière position du trajet en cours
 const posOuRien=()=>derniere&&Date.now()-derniere.le<60000?Promise.resolve({lat:derniere.lat,lng:derniere.lng}):Promise.race([C.maPosition().catch(()=>({})),new Promise(o=>setTimeout(()=>o({}),4000))]);
-async function partir(id){await api('POST',`/trajets/${id}/depart`,await posOuRien());suivre(id);await actualiser();const r=S.mes.rdv.find(r=>r.offre_id===id&&r.statut==='accepte');if(r)ouvrirRdv(r.id)}
+async function partir(id){await api('POST',`/trajets/${id}/depart`,await posOuRien());suivre(id);await actualiser();if(S.ouvert?.t==='rdv')return;/* on reste sur la personne déjà affichée */const r=S.mes.rdv.filter(r=>r.offre_id===id&&r.statut==='accepte').sort((a,b)=>a.heure.localeCompare(b.heure))[0];if(r)await ouvrirRdv(r.id)}
 function suivre(id){ // position partagée uniquement entre le départ et l'arrivée
  if(suivi!=null||!navigator.geolocation)return;navigator.wakeLock?.request('screen').then(w=>eveil=w).catch(()=>{});
  suivi=navigator.geolocation.watchPosition(p=>{derniere={lat:p.coords.latitude,lng:p.coords.longitude,le:Date.now()};if(Date.now()-dernier<8000)return;dernier=Date.now();api('POST',`/trajets/${id}/position`,{lat:p.coords.latitude,lng:p.coords.longitude}).catch(e=>{if(e.statut===409)stop()})},()=>toast('Position coupée : ton passager ne voit plus la voiture avancer.'),{enableHighAccuracy:true,maximumAge:5000});
