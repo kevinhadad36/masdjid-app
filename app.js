@@ -2,6 +2,8 @@ import{api,initApi,DEMO}from'./api.js';
 import{MESSAGES,MOTIFS,CO2_KG_KM}from'./coeur.js';
 import*as C from'./carte.js';
 import*as M from'./mosquees.js';
+import*as G from'./guidage.js';
+import{photosDe,afficherPhoto}from'./photos.js';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const maj=s=>s.charAt(0).toUpperCase()+s.slice(1),D=C.DESSIN;
@@ -18,10 +20,10 @@ let retourFocus,fermeture;
 function feuille(titre,html,{demi=false,surFermer}={}){
  const f=$('#feuille'),neuve=f.hidden;if(neuve)retourFocus=document.activeElement;fermeture=surFermer;S.ouvert=null;
  f.className=demi?'demi':'';f.innerHTML=`<div class="tete"><h2 id="ft">${titre}</h2><button class="ferme" aria-label="Fermer">${I.croix}</button></div>${html}`;f.setAttribute('aria-labelledby','ft');
- f.hidden=false;f.scrollTop=0;$('#voile').hidden=false;$('#voile').className=demi?'clair':'';$('#app').classList.toggle('enfeuille',demi);$('#haut').hidden=$('#bas').hidden=demi;if(neuve){f.style.animation='none';f.offsetWidth;f.style.animation=''}
+ f.hidden=false;f.scrollTop=0;$('#voile').hidden=false;$('#voile').className=demi?'clair':'';$('#app').classList.toggle('enfeuille',demi);$('#haut').hidden=$('#bas').hidden=$('#cote').hidden=demi;if(neuve){f.style.animation='none';f.offsetWidth;f.style.animation=''}
  $('.ferme',f).onclick=()=>fermer();f.focus({preventScroll:true});return f;
 }
-function fermer(){const f=$('#feuille');if(f.hidden)return;f.hidden=true;$('#voile').hidden=true;$('#app').classList.remove('enfeuille');$('#haut').hidden=$('#bas').hidden=false;S.ouvert=S.vise=null;C.effacerTrace();dessiner();const x=fermeture;fermeture=null;x?.();if(S.onglet==='carte')personnes();retourFocus?.focus?.({preventScroll:true})}
+function fermer(){const f=$('#feuille');if(f.hidden)return;f.hidden=true;$('#voile').hidden=true;$('#app').classList.remove('enfeuille');$('#haut').hidden=$('#bas').hidden=$('#cote').hidden=false;S.ouvert=S.vise=null;C.arreterTour();C.aplatir();if(S.survol){S.survol=false;C.vue3d(C.etat.voulu3d||false)}C.effacerTrace();dessiner();const x=fermeture;fermeture=null;x?.();if(S.onglet==='carte')personnes();retourFocus?.focus?.({preventScroll:true})}
 $('#voile').onclick=()=>fermer();
 addEventListener('keydown',e=>{if(e.key==='Escape')fermer();if(e.key==='Tab'&&!$('#feuille').hidden){const l=$$('button,input,select,a[href],summary',$('#feuille')).filter(x=>!x.disabled&&x.offsetParent);if(!l.length)return;const a=document.activeElement;if(e.shiftKey&&(a===l[0]||a===$('#feuille'))){e.preventDefault();l.at(-1).focus()}else if(!e.shiftKey&&a===l.at(-1)){e.preventDefault();l[0].focus()}}});
 async function agir(b,f,err){const e=err||$('.erreur',$('#feuille'));if(e)e.textContent='';if(b)b.disabled=true;try{return await f()}catch(x){if(x.statut===401&&S.moi){S.moi=null}if(e?.isConnected){e.textContent=x.message;e.scrollIntoView({block:'nearest'})}else toast(x.message)}finally{if(b)b.disabled=false}}
@@ -52,14 +54,59 @@ async function haut(){
  $('#jv').onclick=()=>formulaire('offre');$('#jc').onclick=()=>formulaire('demande');
  dessiner();await personnes();
 }
-const dessiner=()=>S.vise?C.dessinerMosquees([S.vise],S.vise,()=>{}):C.dessinerMosquees(M.MOSQUEES,S.mosquee,m=>m.id===S.mosquee.id?ficheMosquee(m):changer(m,false));
+const dessiner=()=>S.survol&&S.batOk?0:S.vise?C.dessinerMosquees([S.vise],S.vise,()=>{}):C.dessinerMosquees(M.MOSQUEES,S.mosquee,m=>m.id===S.mosquee.id?ficheMosquee(m):changer(m,false));
 async function personnes(){
+ if(G.enCours())return;
  if(!S.moi){C.cacherPersonnes();compter();return}
- const cle=S.mosquee.id+S.date;try{const r=await api('GET',`/trajets?mosquee=${encodeURIComponent(S.mosquee.id)}&date=${S.date}`);if(cle!==S.mosquee.id+S.date)return;S.trajets=r.trajets.filter(t=>S.occ==='aid'||S.occ==='jumua'||!S.heure||Math.abs(M.minutes(t.heure)-M.minutes(S.heure))<=90)}catch(e){toast(e.message);S.trajets=[]}
- compter();if($('#feuille').hidden||!$('#feuille').classList.contains('demi'))C.dessinerPersonnes(S.trajets,t=>detail(t));
+ const cle=S.mosquee.id+S.date;try{const r=await api('GET',`/trajets?mosquee=${encodeURIComponent(S.mosquee.id)}&date=${S.date}`);if(cle!==S.mosquee.id+S.date||G.enCours())return;S.trajets=r.trajets.filter(t=>S.occ==='aid'||S.occ==='jumua'||!S.heure||Math.abs(M.minutes(t.heure)-M.minutes(S.heure))<=90)}catch(e){toast(e.message);S.trajets=[]}
+ compter();if(G.enCours())return;if($('#feuille').hidden||!$('#feuille').classList.contains('demi'))C.dessinerPersonnes(S.trajets,t=>detail(t));
 }
 function compter(){const v=S.trajets.filter(t=>t.type==='offre').length,p=S.trajets.length-v;if($('#nv')&&S.moi){$('#nv').textContent=pl(v,'voiture');$('#np').textContent=p+(p>1?' cherchent':' cherche')}}
-async function changer(m,centrer=true){S.mosquee=m;garde('mosquee',m.id);if(['cours','conference'].includes(S.occ)&&S.ev?.mosquee_id!==m.id){S.occ='jumua';S.ev=null}onglet('carte');if(centrer)C.carte.setView([m.lat,m.lng],12);await haut()}
+async function changer(m,centrer=true){S.mosquee=m;garde('mosquee',m.id);if(['cours','conference'].includes(S.occ)&&S.ev?.mosquee_id!==m.id){S.occ='jumua';S.ev=null}onglet('carte');if(centrer)C.aller(m,12);await haut()}
+
+/* ---------- boutons de la carte : fond, 3D, position ---------- */
+const FONDS={plan:['Plan','Rues et noms'],satellite:['Satellite','Photo vue du ciel'],relief:['Relief','Collines et vallées']};
+function cote(){
+ $('#cote').innerHTML=`<button id="kf" aria-label="Changer de carte" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.500 9 5-9 5-9-5 9-5ZM3 13l9 5 9-5"/></svg></button><button id="k3" aria-pressed="false" aria-label="Vue en 3D">3D</button><button id="kp" aria-label="Ma position">${I.cible}</button><div id="fonds" hidden role="group" aria-label="Type de carte">${Object.entries(FONDS).map(([k,[t]])=>`<button data-f="${k}" aria-pressed="${k===C.etat.fond}"><img src="icones/fond-${k}.jpg" alt="" width="76" height="56">${t}</button>`).join('')}</div>`;
+ const p=$('#fonds'),ouv=v=>{p.hidden=!v;$('#kf').setAttribute('aria-expanded',v)};$('#kf').onclick=()=>ouv(p.hidden);$$('[data-f]',p).forEach(b=>b.onclick=()=>{fond(b.dataset.f);ouv(false)});
+ $('#k3').onclick=()=>trois(!C.etat.trois);$('#kp').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{S.pos=await C.maPosition();C.aller(S.pos,15);C.voiture(S.pos,0)}catch(x){toast(x.message)}b.disabled=false};
+}
+function fond(k){C.fondCarte(k);garde('fond',k);$$('#fonds [data-f],#feuille [data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===k))}
+function trois(v){C.etat.voulu3d=v;garde('3d',v?'1':'0');if(v)C.batiment('x').catch(()=>{});C.vue3d(v);$('#k3').setAttribute('aria-pressed',v)}
+
+/* ---------- reconnaître la mosquée : 3D, vue du ciel, photos de la rue ---------- */
+async function reconnaitre(m,retour){
+ onglet('carte');C.cacherPersonnes();const f=feuille(esc(m.nom),`<div class="seg3" role="group" aria-label="Type de carte">${Object.entries(FONDS).slice(0,2).map(([k,[t]])=>`<button class="btn sec mini" data-f="${k}" aria-pressed="${k===C.etat.fond}">${t}</button>`).join('')}</div><p id="bt" class="pt" style="margin:10px 0"></p><h3>Vue depuis la rue</h3><div id="ph"><p class="pt">Recherche de photos…</p></div><button class="btn" id="gu">M’y guider</button><a class="btn sec" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${m.lat},${m.lng}">Voir dans Google Street View</a>`,{demi:true,surFermer:retour});
+ S.vise=m;S.batOk=false;S.survol=true;dessiner();$$('[data-f]',f).forEach(b=>b.onclick=()=>fond(b.dataset.f));$('#gu',f).onclick=()=>guiderVers(m);
+ let b=null;try{b=await C.batiment(m.id)}catch{}if(!f.contains($('#bt')))return;
+ $('#bt').innerHTML=!b?'Bâtiment pas encore repéré : le point noir montre l’adresse. Fie-toi aux photos et demande sur place.':b.s==='probable'?'<b>En vert clair : le bâtiment situé à cette adresse.</b> À confirmer par la mosquée, il peut s’agir de celui d’à côté.':'<b>En vert : le bâtiment de la mosquée.</b> Tourne la carte avec deux doigts pour en faire le tour.';
+ S.batOk=!!b;if(b)C.dessinerMosquees([],null,()=>{});C.survoler(m,b,$('#feuille').offsetHeight-58);
+ let l=[];try{l=await photosDe(m,b)}catch{l=null}const z=$('#ph');if(!z||!f.contains(z))return;
+ if(!l?.length){z.innerHTML=`<p class="pt">${l?'Pas de photo libre où l’on voit bien la mosquée. Essaie Google Street View ci-dessous.':'Photos indisponibles pour l’instant.'}</p>`;return}
+ z.innerHTML=`<div id="px"></div><div class="duo" ${l.length<2?'hidden':''}><button class="btn sec mini" id="pa">Autre point de vue</button><span class="pt" id="pi" style="align-self:center;text-align:end"></span></div><p class="pt" id="pc" style="margin-top:6px"></p>`;let i=0;
+ const va=()=>{const x=l[i],an=afficherPhoto($('#px',f),x,m.nom);$('#pi',f).textContent=`${i+1} sur ${l.length}`;$('#pc',f).textContent=`À ${Math.round(x.k)} m, ${an}. Photo Panoramax${x.par?', '+x.par.replace(/_/g,' '):''}${x.lic?', licence '+x.lic:''}.`};va();$('#pa',f).onclick=()=>{i=(i+1)%l.length;va()};
+}
+
+/* ---------- guidage ---------- */
+let envoi=0;
+const partager=id=>p=>{derniere={lat:p.lat,lng:p.lng,le:Date.now()};if(id&&Date.now()-envoi>(DEMO?2500:7000)){envoi=Date.now();api('POST',`/trajets/${id}/position`,{lat:p.lat,lng:p.lng}).catch(()=>{})}};
+async function lancerGuide(o){fermeture=null;fermer();onglet('carte');$('#haut').hidden=$('#bas').hidden=$('#cote').hidden=true;C.dessinerMosquees([],null,()=>{});const fin=o.surQuitter;C.batiment('x').catch(()=>{});
+ await G.demarrer({...o,simulable:DEMO,surQuitter:()=>{finGuide();fin?.()}})}
+function finGuide(){S.guide=null;C.arreterTour();$('#haut').hidden=$('#bas').hidden=$('#cote').hidden=false;C.aller(S.mosquee,12);haut()}
+const guiderVers=async m=>{G.preparerVoix();const depart=await posOuRien();await lancerGuide({depart,arrets:[{lat:m.lat,lng:m.lng,nom:m.nom,type:'mosquee',id:m.id}],surArrivee:(a,z,suite)=>{z.innerHTML=`<b>Tu es arrivé</b><p class="pt">${esc(m.nom)}</p><button class="btn">Terminer</button>`;$('.btn',z).onclick=()=>{suite();finGuide();reconnaitre(m)}}})};
+async function guider(id){ // tournée : le passager le plus proche d'abord, puis la mosquée
+ const t=S.mes.trajets.find(x=>x.id===id),reste=S.mes.rdv.filter(r=>r.offre_id===id&&r.statut==='accepte');if(!t)return;const p0=await posOuRien();let ici=p0.lat!=null&&M.kmEntre(p0,t)<60?p0:t;const l=[];
+ while(reste.length){reste.sort((a,b)=>M.kmEntre(ici,a.rdv)-M.kmEntre(ici,b.rdv));const r=reste.shift();l.push({lat:r.rdv.lat,lng:r.rdv.lng,nom:r.passager.nom,type:'passager',id:r.id});ici=r.rdv}
+ l.push({lat:t.mosquee_lat,lng:t.mosquee_lng,nom:t.mosquee_nom,type:'mosquee',id:t.mosquee_id});if(suivi!=null)stop();S.guide=id;
+ await lancerGuide({depart:p0.lat!=null?p0:DEMO?t:null,arrets:l,surPos:partager(id),surQuitter:()=>{suivre(id);onglet('trajets')},surArrivee:(a,z,suite)=>{
+  if(a.type==='mosquee'){z.innerHTML=`<b>Vous êtes arrivés</b><p class="pt">${esc(a.nom)}</p><p class="erreur" role="alert"></p><button class="btn">Terminer le trajet</button>`;$('.btn',z).onclick=e=>agir(e.target,async()=>{await arriver(id,true);suite();finGuide()},$('.erreur',z));return}
+  const pr=esc(a.nom.split(' ')[0]);z.innerHTML=`<b>${esc(a.nom)}</b><p class="pt">Arrête-toi, puis demande son code à ${pr}.${DEMO?` Démo : ${demo.codeDe(a.id)}.`:''}</p><div class="duo" style="margin-top:10px"><input id="gk" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Code donné par ${pr}" placeholder="Code"><button class="btn" id="gb" style="margin:0">À bord</button></div><p class="erreur" role="alert"></p><div class="rapides"><button data-k="arrive">${esc(MESSAGES.arrive)}</button><button data-k="vois_pas">${esc(MESSAGES.vois_pas)}</button></div><button class="btn sec" id="gx">Continuer sans ${pr}</button>`;const er=$('.erreur',z);
+  api('POST',`/rdv/${a.id}/message`,{cle:'arrive'}).catch(()=>{});
+  $('#gb',z).onclick=e=>agir(e.target,async()=>{await api('POST',`/rdv/${a.id}/embarquer`,{code:$('#gk',z).value.trim(),...await posOuRien()});await actualiser();suite()},er);$('#gx',z).onclick=()=>suite();
+  $$('[data-k]',z).forEach(b=>b.onclick=()=>agir(b,async()=>{await api('POST',`/rdv/${a.id}/message`,{cle:b.dataset.k});toast('Message envoyé')},er));
+ }});
+}
+const ramener=async r=>lancerGuide({depart:await posOuRien(),arrets:[{lat:r.rdv.lat,lng:r.rdv.lng,nom:r.passager.nom,type:'lieu'}],surArrivee:(a,z,suite)=>{z.innerHTML=`<b>Vous êtes au point de dépose</b><p class="pt">${esc(r.rdv.lieu)}</p><p class="erreur" role="alert"></p><button class="btn">${esc(a.nom.split(' ')[0])} est bien à destination</button>`;$('.btn',z).onclick=e=>agir(e.target,async()=>{await api('POST',`/rdv/${r.id}/retour`,{etape:'rentre',...await posOuRien()});await actualiser();suite();finGuide()},$('.erreur',z))}});
 
 /* ---------- choix ---------- */
 const ligneMosquee=(m,km)=>`<button class="li" data-m="${esc(m.id)}"><span class="pic m">${D.mosquee}</span><span><b>${esc(m.nom)}</b><small>${esc([m.ville,m.dep].filter((x,i,l)=>x&&l.indexOf(x)===i).join(', '))}</small></span><em>${m.jumua?.length?m.jumua[0]:''}${km!=null?`<small>${km<10?km.toFixed(1).replace('.',','):Math.round(km)} km</small>`:''}</em></button>`;
@@ -120,10 +167,10 @@ function champPoint(r,{titre,surChoix,point}){
  $('[data-k=carte]',r).onclick=()=>viser(pris);
 }
 function viser(ok){ // la feuille se cache le temps de placer le point
- const v=$('#viseur'),f=$('#feuille'),vue=S.onglet;$$('.vue').forEach(x=>x.hidden=x.id!=='v-carte');C.carte.invalidateSize();f.hidden=true;$('#voile').hidden=true;$('#haut').hidden=$('#bas').hidden=true;v.hidden=false;
- v.innerHTML=`<i class="rep r-demande">${D.personne}</i><div class="bar"><b>Déplace la carte pour placer le point</b><button class="btn" id="vo">Valider ce point</button><button class="btn sec" id="va">Annuler</button></div>`;C.effacerTrace();C.carte.setView([S.mosquee.lat,S.mosquee.lng],14);
- const fin=()=>{v.hidden=true;f.hidden=false;$('#voile').hidden=false;const d=f.classList.contains('demi');$('#haut').hidden=$('#bas').hidden=d;$$('.vue').forEach(x=>x.hidden=x.id!=='v-'+vue)};
- $('#va').onclick=fin;$('#vo').onclick=async e=>{e.currentTarget.disabled=true;const c=C.carte.getCenter(),p=await C.adresseDe({lat:+c.lat.toFixed(6),lng:+c.lng.toFixed(6)});fin();ok(p)};
+ const v=$('#viseur'),f=$('#feuille'),vue=S.onglet;$$('.vue').forEach(x=>x.hidden=x.id!=='v-carte');C.redimensionner();f.hidden=true;$('#voile').hidden=true;$('#haut').hidden=$('#bas').hidden=$('#cote').hidden=true;v.hidden=false;
+ v.innerHTML=`<i class="rep r-demande">${D.personne}</i><div class="bar"><b>Déplace la carte pour placer le point</b><button class="btn" id="vo">Valider ce point</button><button class="btn sec" id="va">Annuler</button></div>`;C.effacerTrace();C.aplatir();C.aller(S.mosquee,14.5);
+ const fin=()=>{v.hidden=true;f.hidden=false;$('#voile').hidden=false;const d=f.classList.contains('demi');$('#haut').hidden=$('#bas').hidden=$('#cote').hidden=d;$$('.vue').forEach(x=>x.hidden=x.id!=='v-'+vue)};
+ $('#va').onclick=fin;$('#vo').onclick=async e=>{e.currentTarget.disabled=true;const c=C.centre(),p=await C.adresseDe({lat:+c.lat.toFixed(6),lng:+c.lng.toFixed(6)});fin();ok(p)};
 }
 
 /* ---------- proposer / chercher ---------- */
@@ -186,7 +233,7 @@ function confirmer(t,m,ok,f){const x=feuille(t,`<p>${m}</p><p class="erreur" rol
 let suivi,eveil,dernier=0;
 let derniere=null; // dernière position du trajet en cours
 const posOuRien=()=>derniere&&Date.now()-derniere.le<60000?Promise.resolve({lat:derniere.lat,lng:derniere.lng}):Promise.race([C.maPosition().catch(()=>({})),new Promise(o=>setTimeout(()=>o({}),4000))]);
-async function partir(id){await api('POST',`/trajets/${id}/depart`,await posOuRien());suivre(id);await actualiser();if(S.ouvert?.t==='rdv')return;/* on reste sur la personne déjà affichée */const r=S.mes.rdv.filter(r=>r.offre_id===id&&r.statut==='accepte').sort((a,b)=>a.heure.localeCompare(b.heure))[0];if(r)await ouvrirRdv(r.id)}
+async function partir(id){G.preparerVoix();await api('POST',`/trajets/${id}/depart`,await posOuRien());await actualiser();await guider(id)}
 function suivre(id){ // position partagée uniquement entre le départ et l'arrivée
  if(suivi!=null||!navigator.geolocation)return;navigator.wakeLock?.request('screen').then(w=>eveil=w).catch(()=>{});
  suivi=navigator.geolocation.watchPosition(p=>{derniere={lat:p.coords.latitude,lng:p.coords.longitude,le:Date.now()};if(Date.now()-dernier<8000)return;dernier=Date.now();api('POST',`/trajets/${id}/position`,{lat:p.coords.latitude,lng:p.coords.longitude}).catch(e=>{if(e.statut===409)stop()})},()=>toast('Position coupée : ton passager ne voit plus la voiture avancer.'),{enableHighAccuracy:true,maximumAge:5000});
@@ -207,10 +254,10 @@ async function montrerRdv(r,garderScroll){
  ${r.code?`<div class="bloc"><b>Ton code</b><div class="code" aria-label="Code ${r.code}">${[...r.code].map(x=>`<i>${x}</i>`).join('')}</div><p class="pt">Vérifie la plaque, puis donne ce code au conducteur en montant.</p></div>`:''}
  ${c&&r.statut==='accepte'&&!r.en_route?`<button class="btn" id="dep">Je pars chercher ${pre}</button>`:''}
  ${c&&r.statut==='accepte'&&r.en_route?`<div class="bloc"><label for="cod" style="margin-top:0">Code donné par ${pre}</label><div class="duo"><input id="cod" inputmode="numeric" maxlength="4" autocomplete="off"><button class="btn" id="emb" style="margin:0">À bord</button></div></div>`:''}
- ${c&&r.en_route&&ok?`<a class="btn sec" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${r.statut==='a_bord'?r.mosquee.lat+','+r.mosquee.lng:r.rdv.lat+','+r.rdv.lng}&navigate=yes">Me guider avec Waze</a>${r.statut==='a_bord'?'<button class="btn" id="arr">Nous sommes arrivés à la mosquée</button>':''}`:''}
+ ${c&&r.en_route&&ok?`<button class="btn ${r.statut==='a_bord'?'sec':''}" id="nav">Reprendre le guidage</button>${r.statut==='a_bord'?'<button class="btn" id="arr">Nous sommes arrivés à la mosquée</button>':''}`:''}
  ${r.statut==='arrive'?`<p class="info"><b>Une voiture de moins</b> devant la mosquée${r.km_evites?`, environ ${(r.km_evites*CO2_KG_KM).toFixed(1).replace('.',',')} kg de CO₂ évités`:''}.</p>`:''}
  ${r.statut==='arrive'&&r.retour?(r.retour_etat===2?'<p class="info">Retour terminé, bien rentrés.</p>':r.retour_etat===1?`<button class="btn" id="ren">${c?pre+' est bien à destination':'Je suis bien à destination'}</button>`:c?'<button class="btn" id="ret">Retour : nous repartons de la mosquée</button>':'<p class="info a">Pour le retour, retrouve la voiture après la prière.</p>'):''}
- ${bot?`<div class="info a"><b>Démo</b>${c?` : le code de ${pre} est ${demo.codeDe(r.id)}.`:' : fais rouler la voiture en accéléré pour voir le trajet en direct.'}${c&&!r.en_route?'':`<button class="btn mini sec" id="sim" style="margin-top:10px">${c?'Simuler la route':'Lancer la voiture'}</button>`}</div>`:''}
+ ${bot?`<div class="info a"><b>Démo</b>${c?` : le code de ${pre} est ${demo.codeDe(r.id)}. Pendant le guidage, « Simuler » fait avancer la voiture.`:' : fais rouler la voiture en accéléré pour voir le trajet en direct.<br><button class="btn mini sec" id="sim" style="margin-top:10px">Lancer la voiture</button>'}</div>`:''}
  <p class="erreur" role="alert"></p>
  ${r.messages.length?`<div class="msgs">${r.messages.map(g=>`<p class="${g.moi?'moi':''}">${esc(MESSAGES[g.cle])}</p>`).join('')}</div>`:''}
  ${ok?`<div class="rapides" role="group" aria-label="Messages">${Object.entries(MESSAGES).filter(([k])=>c?k!=='pret':!['pars','arrive'].includes(k)).map(([k,t])=>`<button data-ms="${k}">${esc(t)}</button>`).join('')}</div>`:''}
@@ -218,8 +265,8 @@ async function montrerRdv(r,garderScroll){
  S.ouvert={t:'rdv',id:r.id,sig:signature(r)};if(garderScroll&&meme)f.scrollTop=y;if(deplies&&$('details',f))$('details',f).open=true;
  const va=(sel,g)=>{const b=$(sel,f);if(b)b.onclick=()=>agir(b,g)},post=(s,b)=>api('POST',`/rdv/${r.id}/${s}`,b),re=async()=>{await actualiser();await ouvrirRdv(r.id)};
  va('#oui',async()=>{let h;if(c){const e=await C.itineraire([r.rdv,r.mosquee]),n=S.mes.rdv.filter(x=>x.offre_id===r.offre_id&&x.statut==='accepte').length;h=M.enHeure(M.minutes(r.h_arrivee)-e.min-5-4*n)}await post('accepter',{heure:h});await re()});va('#nonn',async()=>{await post('refuser');fermer();await actualiser()});
- va('#dep',()=>partir(r.offre_id));va('#emb',async()=>{await post('embarquer',{code:$('#cod',f).value.trim(),...await posOuRien()});await re()});va('#arr',()=>arriver(r.offre_id));va('#sim',async()=>{$('#sim',f).textContent='En route…';await demo.simuler(r.id)});
- va('#ret',async()=>{await post('retour',{etape:'depart',...await posOuRien()});await re()});va('#ren',async()=>{await post('retour',{etape:'rentre',...await posOuRien()});await re()});
+ va('#dep',()=>partir(r.offre_id));va('#nav',()=>{G.preparerVoix();return guider(r.offre_id)});va('#emb',async()=>{await post('embarquer',{code:$('#cod',f).value.trim(),...await posOuRien()});await re()});va('#arr',()=>arriver(r.offre_id));va('#sim',async()=>{$('#sim',f).textContent='En route…';await demo.simuler(r.id)});
+ va('#ret',async()=>{G.preparerVoix();await post('retour',{etape:'depart',...await posOuRien()});await actualiser();await ramener(r)});va('#ren',async()=>{await post('retour',{etape:'rentre',...await posOuRien()});await re()});
  va('#ann',async()=>{await post('annuler');fermer();await actualiser();toast('Rendez-vous annulé.')});$$('[data-ms]',f).forEach(b=>b.onclick=()=>agir(b,async()=>{await post('message',{cle:b.dataset.ms});await re()}));$$('[data-sg]',f).forEach(b=>b.onclick=()=>agir(b,async()=>{await post('signaler',{motif:b.dataset.sg,...await posOuRien()});fermer();toast('Signalement envoyé. Vous ne vous verrez plus dans l’application.')}));
  await tracerRdv(r);
 }
@@ -236,8 +283,8 @@ async function ficheMosquee(m){
  <div class="bloc"><h3>Aujourd’hui</h3><div class="heures">${Object.entries(PRI).map(([k,n])=>`<div><small>${n}</small><b>${h[k]}</b></div>`).join('')}</div><p class="pt">${h.officiel?'Horaires publiés par la mosquée sur Mawaqit.':m.src==='mirail'?'Calculés avec la méthode publiée par la mosquée.'+(h.isha<'20:00'?' En hiver, l’Isha y est priée à 20:00.':''):'Horaires calculés, à confirmer avec la mosquée.'}</p></div>
  ${l.length?`<h2>Cours et conférences</h2>${l.map(ligneEvt).join('')}`:''}${m.femmes===true?'<p class="pt" style="margin-top:10px">Espace pour les sœurs : oui</p>':m.femmes===false?'<p class="pt" style="margin-top:10px">Espace pour les sœurs : non, selon la fiche Mawaqit</p>':''}
  ${im?`<p class="info"><b>${pl(im.voitures,'voiture')} en moins</b> autour de cette mosquée grâce au covoiturage.</p>`:''}
- <button class="btn" id="fv">Covoiturer vers cette mosquée</button><div class="duo"><a class="btn sec" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}">Itinéraire</a>${/^https?:\/\//.test(m.site||m.fiche||'')?`<a class="btn sec" target="_blank" rel="noopener" href="${esc(m.site||m.fiche)}">Site internet</a>`:''}</div>${m.src==='osm'?'<p class="pt" style="margin-top:12px">Lieu issu d’OpenStreetMap, à faire confirmer par la mosquée.</p>':''}`);
- $('#fv',f).onclick=()=>{fermer();changer(m)};brancherEvts(f);
+ <button class="btn" id="fv">Covoiturer vers cette mosquée</button><button class="btn sec" id="f3">Reconnaître le bâtiment (3D et photos)</button><div class="duo"><button class="btn sec" id="fg">M’y guider</button>${/^https?:\/\//.test(m.site||m.fiche||'')?`<a class="btn sec" target="_blank" rel="noopener" href="${esc(m.site||m.fiche)}">Site internet</a>`:''}</div>${m.src==='osm'?'<p class="pt" style="margin-top:12px">Lieu issu d’OpenStreetMap, à faire confirmer par la mosquée.</p>':''}`);
+ $('#fv',f).onclick=()=>{fermer();changer(m)};$('#f3',f).onclick=()=>reconnaitre(m);$('#fg',f).onclick=()=>guiderVers(m);brancherEvts(f);
 }
 
 /* ---------- compte et impact ---------- */
@@ -254,13 +301,14 @@ async function vueCompte(){
 /* ---------- navigation et actualisation ---------- */
 const VUES={trajets:vueTrajets,mosquees:vueMosquees,compte:vueCompte};
 function onglets(){const n=S.mes.rdv.filter(r=>vif(r)&&r.a_repondre).length;$('#onglets').innerHTML=[['carte','Carte',I.carte],['trajets','Trajets',D.voiture],['mosquees','Mosquées',D.mosquee],['compte','Compte',I.moi]].map(([k,t,i])=>`<button data-v="${k}" ${k===S.onglet?'aria-current="page"':''}>${i}${t}${k==='trajets'&&n?`<em aria-label="${n} à traiter">${n}</em>`:''}</button>`).join('');$$('#onglets button').forEach(b=>b.onclick=()=>{fermer();onglet(b.dataset.v)})}
-function onglet(k){const ch=S.onglet!==k;S.onglet=k;$$('.vue').forEach(v=>v.hidden=v.id!=='v-'+k);onglets();if(k==='carte'){C.carte.invalidateSize();if(ch&&$('#feuille').hidden)dessiner()}else VUES[k]()}
+function onglet(k){const ch=S.onglet!==k;S.onglet=k;$$('.vue').forEach(v=>v.hidden=v.id!=='v-'+k);onglets();if(k==='carte'){C.redimensionner();if(ch&&$('#feuille').hidden)dessiner()}else VUES[k]()}
 let occupe=false;
+function pendantGuide(anc){for(const r of S.mes.rdv.filter(r=>r.offre_id===S.guide)){const a=anc.rdv.find(x=>x.id===r.id);if(!a)continue;const n=r.messages.slice(a.messages.length).filter(g=>!g.moi).at(-1);if(n){const t=r.passager.nom.split(' ')[0]+' : '+MESSAGES[n.cle];toast(t);G.dire(t)}if(a.statut==='accepte'&&r.statut==='annule')G.retirer(r.id)}}
 async function actualiser(){
- if(!S.moi)return;const avant=JSON.stringify(S.mes);S.mes=await api('GET','/mes');const cours=S.mes.trajets.find(t=>t.type==='offre'&&t.statut==='en_route');if(cours&&suivi==null&&!DEMO)suivre(cours.id);
+ if(!S.moi)return;const anc=S.mes,avant=JSON.stringify(anc);S.mes=await api('GET','/mes');if(S.guide)pendantGuide(anc);const cours=S.mes.trajets.find(t=>t.type==='offre'&&t.statut==='en_route');if(cours&&suivi==null&&!DEMO&&!G.enCours())suivre(cours.id);
  if(JSON.stringify(S.mes)!==avant){onglets();if(S.onglet==='trajets'&&$('#feuille').hidden)vueTrajets()}
  if(S.ouvert?.t==='rdv'){const r=S.mes.rdv.find(x=>x.id===S.ouvert.id);if(r){if(signature(r)!==S.ouvert.sig&&!$('#cod')?.value)await montrerRdv(r,true);else if(r.position)await tracerRdv(r)}}
- else if(S.onglet==='carte'&&$('#feuille').hidden)await personnes();
+ else if(S.onglet==='carte'&&$('#feuille').hidden&&!G.enCours())await personnes();
 }
 const tour=async()=>{if(occupe||document.hidden||!S.moi)return;occupe=true;try{await actualiser()}catch{}occupe=false};
 (function boucle(){setTimeout(async()=>{await tour();boucle()},S.mes.rdv.some(r=>r.en_route&&['accepte','a_bord'].includes(r.statut))?5000:15000)})();
@@ -269,7 +317,7 @@ addEventListener('demo-change',tour);addEventListener('visibilitychange',tour);
 (async()=>{
  try{
   await M.charger(DEMO);const h=/mosquee=([\w-]+)/.exec(location.hash)?.[1];S.mosquee=M.parId(h)||M.parId(garder('mosquee'))||M.parId('mirail');
-  C.initCarte('carte',S.mosquee);C.carte.on('moveend',()=>{if(S.onglet==='carte')dessiner()});onglets();demo=await initApi(M.MOSQUEES);
+  await C.initCarte('carte',S.mosquee,garder('fond')||'plan').catch(e=>{console.error(e);$('#carte').innerHTML='<p class="vide" style="padding-top:45%">La carte ne peut pas s’afficher sur cet appareil. Le reste de l’application fonctionne.</p>'});C.surDeplacement(()=>{if(S.onglet==='carte'&&!G.enCours())dessiner()});cote();if(garder('3d')==='1')trois(true);onglets();demo=await initApi(M.MOSQUEES);
   const[a,b]=await Promise.allSettled([api('GET','/moi'),api('GET','/evenements')]);S.moi=a.value?.moi||null;S.evts=b.value?.evenements||[];if(a.reason)toast(a.reason.message);
   await haut();await actualiser();if(h)ficheMosquee(S.mosquee);
   navigator.permissions?.query({name:'geolocation'}).then(async p=>{if(p.state==='granted'&&!h){S.pos=await C.maPosition();if(!garder('mosquee')){const x=M.proches(S.pos)[0];if(x.km<100)changer(x.m)}}}).catch(()=>{});

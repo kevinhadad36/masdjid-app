@@ -1,5 +1,5 @@
 // Ouvre l'appli même sans réseau : réseau d'abord, copie gardée sinon. Les données des trajets (/api) ne sont jamais gardées ici.
-const C='masdjid-covoit-1';
+const C='masdjid-covoit-2';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(l=>Promise.all(l.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

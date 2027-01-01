@@ -1,6 +1,6 @@
 /* Démo : le vrai code du serveur (coeur.js) sur une base SQLite dans le navigateur. Les autres personnes sont fictives et répondent toutes seules. */
 import{traiter}from'./coeur.js';
-import{itineraire}from'./carte.js';
+import{itineraire}from'./itineraires.js';
 import{parId,jumua,enHeure,minutes,kmEntre}from'./mosquees.js';
 const CLE='masdjid-demo-v1',CLE_J='masdjid-demo-jeton';let sql,db;
 const prep=(q,a=[])=>({bind:(...x)=>prep(q,x),
