@@ -1,7 +1,7 @@
 /* Démo : le vrai code du serveur (coeur.js) sur une base SQLite dans le navigateur. Les autres personnes sont fictives et répondent toutes seules. */
 import{traiter}from'./coeur.js';
 import{itineraire}from'./itineraires.js';
-import{parId,jumua,enHeure,minutes,kmEntre}from'./mosquees.js';
+import{parId,jumua,enHeure,minutes,kmEntre,proches,prochainVendredi}from'./mosquees.js';
 const CLE='masdjid-demo-v1',CLE_J='masdjid-demo-jeton';let sql,db;
 const prep=(q,a=[])=>({bind:(...x)=>prep(q,x),
  all:async()=>{const s=sql.prepare(q),o=[];try{s.bind(a);while(s.step())o.push(s.getAsObject())}finally{s.free()}return{results:o}},
@@ -23,6 +23,7 @@ let file=Promise.resolve();
 const lancer=(methode,chemin,corps,jeton,cle,interne)=>{const p=file.then(async()=>{const[c,q]=chemin.split('?');return traiter({methode,chemin:c,params:Object.fromEntries(new URLSearchParams(q)),corps,jeton,ip:'demo',cle},db,{CLE_GESTION:'demo',DEMO:true})});file=p.catch(()=>{});return p};
 export async function appel(m,c,b,cle){
  const g=/^\/trajets\?/.test(c)&&m==='GET'?new URLSearchParams(c.split('?')[1]):null;if(g?.get('mosquee')&&g.get('date'))await peupler(g.get('mosquee'),g.get('date'));
+ else if(m==='GET'&&/^\/trajets(\?|$)/.test(c)){const p=g?.get('pres')?.split(',').map(Number),l=p?proches({lat:p[0],lng:p[1]}).filter(y=>y.km<30).slice(0,3):[[48.8566,2.3522],[45.7578,4.832],[43.2965,5.3698],[-12.7806,45.2278]].map(([lat,lng])=>proches({lat,lng})[0]);for(const y of l)await peupler(y.m.id,await prochainVendredi(y.m))}
  const r=await lancer(m,c,b,localStorage.getItem(CLE_J)||undefined,cle);
  if(r.jeton!==undefined)r.jeton?localStorage.setItem(CLE_J,r.jeton):localStorage.removeItem(CLE_J);
  if(r.statut===200&&m==='POST'){if(c==='/rdv')setTimeout(()=>repondre(r.corps.id),2500);if(c==='/trajets')setTimeout(()=>proposer(r.corps.id,b),3000)}
@@ -42,10 +43,11 @@ function semer(){
 function alea(m){ // un départ fictif entre 2 et 9 km de la mosquée
  const l=LIEUX.filter(l=>{const k=kmEntre(m,{lat:l[1],lng:l[2]});return k>1.5&&k<14});
  if(l.length>4){const c=l[Math.floor(Math.random()*l.length)],d=()=>(Math.random()-.5)*.008;return{lat:c[1]+d(),lng:c[2]+d(),zone:c[0]}}
- const a=Math.random()*6.28,k=2+Math.random()*6;return{lat:m.lat+Math.sin(a)*k/111,lng:m.lng+Math.cos(a)*k/(111*Math.cos(m.lat*Math.PI/180)),zone:'À '+Math.round(k)+' km (exemple)'};
+ const a=Math.random()*6.28,k=2+Math.random()*6;return{lat:m.lat+Math.sin(a)*k/111,lng:m.lng+Math.cos(a)*k/(111*Math.cos(m.lat*Math.PI/180)),zone:'Exemple à '+Math.round(k)+' km'};
 }
 const publier=(bot,type,m,date,heure,occ,places,p=alea(m))=>{const t=id();x('INSERT INTO trajets(id,type,compte_id,genre,mosquee_id,mosquee_nom,mosquee_lat,mosquee_lng,occasion,date,heure,lat,lng,lieu,zone,places,retour,cree_le) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',t,type,'bot'+bot,bot<6?'h':'f',m.id,m.nom,m.lat,m.lng,occ,date,heure,p.lat,p.lng,'Départ fictif, '+p.zone,p.zone,places,1,ici());return t};
-async function peupler(mid,date){
+let semis=Promise.resolve();const peupler=(mid,date)=>semis=semis.then(()=>peuplerUn(mid,date)).catch(e=>console.warn(e)); // un à la fois, sinon doublons
+async function peuplerUn(mid,date){
  const m=parId(mid);if(!m||sql.exec("SELECT 1 FROM trajets WHERE mosquee_id=? AND date=? AND compte_id LIKE 'bot%' LIMIT 1",[mid,date]).length)return;
  const j=await jumua(m,date),h=enHeure(minutes(j.heures[0]||j.dhuhr)-15);
  for(const g of[0,6]){publier(g,'offre',m,date,h,'jumua',3);publier(g+1,'offre',m,date,h,'jumua',2);publier(g+2,'offre',m,date,h,'jumua',4);publier(g+3,'demande',m,date,h,'jumua',1);publier(g+4,'demande',m,date,h,'jumua',2)}

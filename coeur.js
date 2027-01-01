@@ -105,10 +105,16 @@ async function route(q,db,env){
  /* ---------- trajets proposés et demandés ---------- */
  const bloques='NOT EXISTS(SELECT 1 FROM signalements s WHERE (s.auteur_id=? AND s.vise_id=t.compte_id) OR (s.auteur_id=t.compte_id AND s.vise_id=?))';
  if(a==='trajets'&&!id&&m==='GET'){
-  connecte();const d=P.date?date(P.date):null;
+  const d=P.date?date(P.date):null,pr=/^-?\d{1,2}(\.\d+)?,-?\d{1,3}(\.\d+)?$/.test(P.pres||'')?P.pres.split(',').map(Number):null; // pres : mosquées à environ 30 km d'un point
+  const filtre=[d,d,P.mosquee||null,P.mosquee||null,pr?1:null,(pr?.[0]??0)-.3,(pr?.[0]??0)+.3,(pr?.[1]??0)-.42,(pr?.[1]??0)+.42],OU='(? IS NULL OR t.date=?) AND (? IS NULL OR t.mosquee_id=?) AND (? IS NULL OR (t.mosquee_lat BETWEEN ? AND ? AND t.mosquee_lng BETWEEN ? AND ?))';
+  if(!moi){ // visiteur sans compte : les trajets, jamais les personnes (ni nom, ni voiture, ni position, ni identifiant du compte)
+   const l=await tous(`SELECT t.* FROM trajets t JOIN comptes c ON c.id=t.compte_id WHERE t.statut='ouvert' AND t.places>t.prises AND c.suspendu=0 AND t.date>=? AND ${OU} ORDER BY t.date,t.heure LIMIT 300`,jour,...filtre);
+   return{corps:{public:true,trajets:l.map(x=>({id:x.id,type:x.type,genre:x.genre,mosquee_id:x.mosquee_id,mosquee_nom:x.mosquee_nom,mosquee_lat:x.mosquee_lat,mosquee_lng:x.mosquee_lng,occasion:x.occasion,date:x.date,heure:x.heure,zone:x.zone,libres:x.places-x.prises,retour:!!x.retour}))}};
+  }
+  connecte();
   const l=await tous(`SELECT t.*,c.prenom,c.nom,c.verifie,c.voiture_modele,c.voiture_couleur FROM trajets t JOIN comptes c ON c.id=t.compte_id
-   WHERE t.statut='ouvert' AND t.genre=? AND t.compte_id<>? AND c.suspendu=0 AND t.date>=? AND (? IS NULL OR t.date=?) AND (? IS NULL OR t.mosquee_id=?) AND ${bloques} ORDER BY t.date,t.heure LIMIT 300`,moi.genre,moi.id,jour,d,d,P.mosquee||null,P.mosquee||null,moi.id,moi.id);
-  return{corps:{trajets:l.map(x=>({id:x.id,type:x.type,qui:court(x),verifie:!!x.verifie,voiture:x.type==='offre'&&x.voiture_modele?{modele:x.voiture_modele,couleur:x.voiture_couleur}:null,mosquee_id:x.mosquee_id,mosquee_nom:x.mosquee_nom,mosquee_lat:x.mosquee_lat,mosquee_lng:x.mosquee_lng,occasion:x.occasion,date:x.date,heure:x.heure,lat:flou(x.lat),lng:flou(x.lng),zone:x.zone,libres:x.places-x.prises,retour:!!x.retour}))}};
+   WHERE t.statut='ouvert' AND t.genre=? AND t.compte_id<>? AND c.suspendu=0 AND t.date>=? AND ${OU} AND ${bloques} ORDER BY t.date,t.heure LIMIT 300`,moi.genre,moi.id,jour,...filtre,moi.id,moi.id);
+  return{corps:{trajets:l.map(x=>({id:x.id,type:x.type,genre:x.genre,qui:court(x),verifie:!!x.verifie,voiture:x.type==='offre'&&x.voiture_modele?{modele:x.voiture_modele,couleur:x.voiture_couleur}:null,mosquee_id:x.mosquee_id,mosquee_nom:x.mosquee_nom,mosquee_lat:x.mosquee_lat,mosquee_lng:x.mosquee_lng,occasion:x.occasion,date:x.date,heure:x.heure,lat:flou(x.lat),lng:flou(x.lng),zone:x.zone,libres:x.places-x.prises,retour:!!x.retour}))}};
  }
  if(a==='trajets'&&!id&&m==='POST'){
   connecte();if(!['offre','demande'].includes(b.type))non(400,'Type incorrect');if(!OCCASIONS.includes(b.occasion))non(400,'Occasion incorrecte');

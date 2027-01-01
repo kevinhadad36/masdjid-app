@@ -18,12 +18,14 @@ const A={},B={},C={},D={},E={},X={};
 // comptes
 await ko(403,X,'POST','/inscription',pers('Mineur',9,'h',{naissance:'2015-01-01'}));await ko(400,X,'POST','/inscription',pers('Sans',9,'h',{accord:false}));await ko(400,X,'POST','/inscription',pers('Tel',9,'h',{tel:'12'}));
 await ok(A,'POST','/inscription',pers('Ali',1,'h',{email:'ali'+n+'@exemple.fr'}));await ok(B,'POST','/inscription',pers('Bilal',2));await ok(C,'POST','/inscription',pers('Cheikh',3));await ok(D,'POST','/inscription',pers('Dounia',4,'f'));await ok(E,'POST','/inscription',pers('Elias',5));
-await ko(409,X,'POST','/inscription',pers('Double',1));await ko(401,X,'POST','/connexion',{identifiant:'06'+n+'01',mdp:'faux'});const A2={};await ok(A2,'POST','/connexion',{identifiant:'ALI'+n+'@exemple.fr',mdp:'motdepasse1'});await ko(401,X,'GET','/trajets');
+await ko(409,X,'POST','/inscription',pers('Double',1));await ko(401,X,'POST','/connexion',{identifiant:'06'+n+'01',mdp:'faux'});const A2={};await ok(A2,'POST','/connexion',{identifiant:'ALI'+n+'@exemple.fr',mdp:'motdepasse1'});await ok({},'GET','/trajets');await ko(401,{},'POST','/trajets',{});
 // trajets (aujourd'hui, 23:59, pour pouvoir lancer le départ)
 const T=(type,x={})=>({type,occasion:'jumua',date:jour,heure:'23:59',mosquee_id:'mirail',mosquee_nom:'Mosquée du Mirail',mosquee_lat:43.5670928,mosquee_lng:1.3943876,lat:43.6045,lng:1.4442,lieu:'12 rue exacte secrète, Toulouse',zone:'Capitole, Toulouse',places:2,horsMetropole:true,...x});
 await ko(400,A,'POST','/trajets',T('offre'));await ok(A,'PATCH','/moi',{voiture:{modele:'Peugeot 308',couleur:'grise',plaque:'ab-123-cd'}});
 const off=(await ok(A,'POST','/trajets',T('offre',{retour:true}))).id;await ko(409,A,'POST','/trajets',T('offre'));await ko(400,B,'POST','/trajets',T('demande',{date:'2020-01-01'}));
 const voit=async u=>(await ok(u,'GET','/trajets?mosquee=mirail&date='+jour)).trajets;
+{const l=await voit({}),x=l.find(y=>y.id===off);assert.ok(x,'un visiteur voit le trajet');assert.deepEqual(Object.keys(x).sort(),['date','genre','heure','id','libres','mosquee_id','mosquee_lat','mosquee_lng','mosquee_nom','occasion','retour','type','zone'],'rien de personnel pour un visiteur');
+ const pres=async p=>(await ok({},'GET','/trajets?pres='+p)).trajets.some(y=>y.id===off);assert.ok(await pres('43.567,1.394'));assert.ok(!(await pres('48.85,2.35')),'filtre par secteur');}
 let t=(await voit(B)).find(x=>x.id===off);assert.ok(t&&t.qui==='Ali T.'&&t.libres===2);assert.ok(!JSON.stringify(t).includes('secrète')&&!JSON.stringify(t).includes('AB-123'),'adresse et plaque cachées');assert.notEqual(t.lat,43.6045);
 assert.ok(!(await voit(D)).some(x=>x.id===off),'une sœur ne voit pas un frère');await ko(404,D,'POST','/rdv',{offre_id:off,places:1,lat:43.58,lng:1.41,lieu:'ici',zone:'z',heure:'12:00'});
 // demande de place, acceptation, dernière place

@@ -10,6 +10,7 @@ La version précédente (rappels vidéo, famille, stories, série de prières) e
 - **Reconnaître la mosquée** : son bâtiment en vert et en 3D, plus des photos de la rue quand il en existe (850 bâtiments identifiés, 138 probables et signalés comme tels, sur 1 083 lieux).
 - **Guidage dans l'appli** : flèches, voix, heure d'arrivée, recalcul en cas d'erreur, passagers dans l'ordre puis mosquée, code saisi à l'arrivée. Pas de trafic en direct ni de radars ; l'appli doit rester ouverte à l'écran.
 - **Rendez-vous** : demande, accord, heure et lieu, messages prédéfinis (aucun texte libre), code à 4 chiffres à la montée, retour.
+- **Trajets disponibles** : visibles par tous dans l'onglet Trajets, même sans compte (mosquée, jour, heure, quartier, places). Nom, voiture et position ne sont envoyés qu'aux personnes connectées ; le compte est demandé au moment de réserver.
 - **Identité** : nom, prénom, téléphone, date de naissance (18 ans minimum), voiture et plaque. Frères avec frères, sœurs avec sœurs (contrôlé par le serveur).
 - **Vie privée** : avant l'accord, on ne voit que le prénom, l'initiale et le quartier. L'adresse exacte du conducteur et les téléphones ne sont jamais montrés.
 - **Registre** : qui, avec qui, quelle voiture, où, à quelle heure. On ne peut ni le modifier ni l'effacer avant 12 mois. Consultable dans `gestion.html` avec la clé de gestion ; chaque consultation est notée.
